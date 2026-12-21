@@ -21,10 +21,10 @@ Render以外でのdeployに必要（あった方が良い）ファイルやデ�
 
 
 # Deploy / デプロイ
-<a href="https://render.com/deploy?repo=https://github.com/LunaKamituki/new-instance.git">
+<a href="https://render.com/deploy?repo=https://github.com/woolisbest-honke/yu-yu-.next.git">
  <img src="https://render.com/images/deploy-to-render-button.svg" alt="Deploy to Render"><br>
 </a>
-<a href="https://vercel.com/new/clone?repository-url=https://github.com/LunaKamituki/new-instance.git">
+<a href="https://vercel.com/new/clone?repository-url=https://github.com/woolisbest-honke/yu-yu-.next.git">
   <img src="https://vercel.com/button" alt="Deploy to Vercel">
 </a>
 
