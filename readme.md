@@ -25,12 +25,5 @@ Render以外でのdeployに必要（あった方が良い）ファイルやデ�
   <img src="https://vercel.com/button" alt="Deploy to Vercel">
 </a>
 
-[![Deploy to Koyeb](https://www.koyeb.com/static/images/deploy/button.svg)](https://app.koyeb.com/deploy?type=git&builder=buildpack&repository=github.com/LunaKamituki/new-instance&branch=main&name=new-instance)
+[![Deploy to Koyeb](https://www.koyeb.com/static/images/deploy/button.svg)](https://app.koyeb.com/deploy?type=git&builder=buildpack&repository=github.com/woolisbest-honke/yu-yu-.next&branch=main&name=yu-yu-.next)
 <br>
-# ねむ / 自身の事情について
-引退しまーす。今までお世話になりました‼︎<br>
-理由:まじで忙しい、こんなことをやってるべきではないと喝を親に入れられましたので、引退です、まあchatworkとかにはとーきどーき来るかもです、<br>
-こちゃ繋ぎたい人は、申請する時にレポジトリに関する記述とか、話したいことがあるって書いてくれたら承認します‼︎(俺と繋ぎたい奴なんておるのか…？))<br>
-まあ、戻るとしても、落ち着いて、暇になったら来るかもです。<br>
-この場を借りて、お話ししました
-
