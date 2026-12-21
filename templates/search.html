@@ -222,64 +222,58 @@
                 <!-- searchbar restored to original; no selector next to it -->
             </div>
 
-            <div class="pure-g">
+            {% if results %}
+            <div class="result-grid">
                 {% for result in results %}
-                <div class="pure-u-1 pure-u-md-1-4">
-                    <div class="h-box">
-                        {% if result["type"] == "video" %}
-                        <a class="dynamic-link" href="{{ '/watch' if vc == '1' else ('/w' if vc == '2' else ('/ume' if vc == '3' else '/edu')) }}?v={{ result['id'] }}" style="width:100%">
-                            <div class="thumbnail">
-                                <img class="thumbnail" loading="lazy"
-                                     src="{% if proxy == 'True' %}/thumbnail?v={{ result['id'] }}{% else %}https://img.youtube.com/vi/{{ result['id'] }}/0.jpg{% endif %}"
-                                     onerror="document.cookie = 'proxy=True;max-age=2592000;';">
-                                <p class="length">{{ result["length"] }}</p>
-                            </div>
-                            <p dir="auto">{{ result['title'] }}</p>
-                        </a>
+                <article class="result-card">
+                    {% if result["type"] == "video" %}
+                    <a class="thumb-link dynamic-link" href="{{ '/watch' if vc == '1' else ('/w' if vc == '2' else ('/ume' if vc == '3' else '/edu')) }}?v={{ result['id'] }}">
+                        <img loading="lazy" alt=""
+                             src="{% if proxy == 'True' %}/thumbnail?v={{ result['id'] }}{% else %}https://img.youtube.com/vi/{{ result['id'] }}/0.jpg{% endif %}"
+                             onerror="document.cookie = 'proxy=True;max-age=2592000;';">
+                        {% if result["length"] %}<span class="length">{{ result["length"] }}</span>{% endif %}
+                    </a>
+                    <a class="title dynamic-link" dir="auto"
+                       href="{{ '/watch' if vc == '1' else ('/w' if vc == '2' else ('/ume' if vc == '3' else '/edu')) }}?v={{ result['id'] }}">{{ result['title'] }}</a>
+                    <p class="meta">
+                        <a href="/channel/{{ result['authorId'] }}">{{ result["author"] }}</a>
+                        {% if result["view_count_text"] %}<span>{{ result["view_count_text"] }}</span>{% endif %}
+                        {% if result["published"] %}<span>{{ result["published"] }}</span>{% endif %}
+                    </p>
 
-                        <div class="video-card-row flexible">
-                            <a href="/channel/{{ result['authorId'] }}">{{ result["author"] }}</a>
-                        </div>
+                    {% elif result["type"] == "channel" %}
+                    <a class="thumb-link" href="/channel/{{ result['id'] }}">
+                        <img loading="lazy" alt="" src="{{ result['thumbnail'] }}">
+                    </a>
+                    <a class="title" dir="auto" href="/channel/{{ result['id'] }}">{{ result["author"] }}</a>
+                    <p class="meta"><span>チャンネル</span></p>
 
-                        <div class="video-card-row flexible">
-                            <div class="flex-left">
-                                <p class="video-data" dir="auto">{{ result["view_count_text"] }}</p>
-                                <p class="video-data" dir="auto">{{ result["published"] }}</p>
-                            </div>
-                        </div>
-
-                        {% elif result["type"] == "channel" %}
-                        <a href="/channel/{{ result["id"] }}">
-                            <center>
-                                <img loading="lazy" tabindex="-1" style="width:56.25%" src="{{ result["thumbnail"] }}">
-                            </center>
-                            <p dir="auto">{{ result["author"] }}</p>
-                        </a>
-
-                        {% elif result["type"] == "playlist" %}
-                        <a id="dynamic-link" href="/playlist?list={{ result["id"] }}">
-                            <div class="thumbnail">
-                                <img loading="lazy" tabindex="-1" class="thumbnail" src="{{ result['thumbnail'] }}">
-                                <p class="length">{{ result["count"] }}個の動画</p>
-                            </div>
-                            <p dir="auto">{{ result["title"] }}</p>
-                        </a>
-                        {% endif %}
-                    </div>
-                </div>
+                    {% elif result["type"] == "playlist" %}
+                    <a class="thumb-link" href="/playlist?list={{ result['id'] }}">
+                        <img loading="lazy" alt="" src="{{ result['thumbnail'] }}">
+                        <span class="length">{{ result["count"] }}本</span>
+                    </a>
+                    <a class="title" dir="auto" href="/playlist?list={{ result['id'] }}">{{ result["title"] }}</a>
+                    <p class="meta"><span>再生リスト</span></p>
+                    {% endif %}
+                </article>
                 {% endfor %}
             </div>
+            {% else %}
+            <div class="empty-state">
+                <strong>「{{ word }}」の結果が見つかりませんでした</strong>
+                別のキーワードで試してみてください。
+            </div>
+            {% endif %}
         </div>
     </div>
 
-    <div class="pure-g h-box">
-        <div class="pure-u-1 pure-u-lg-1-5"></div>
-    </div>
-
-    <div class="pure-u-1 pure-u-lg-3-5"></div>
-    <div class="pure-u-1 pure-u-lg-1-5" style="text-align:right">
-        <a href="{{ next }}">次のページ</a>
-    </div>
+    <nav class="pager">
+        {% if page and page > 1 %}
+        <a href="/search?q={{ word|urlencode }}&page={{ page - 1 }}">← 前のページ</a>
+        {% endif %}
+        <a href="{{ next }}">次のページ →</a>
+    </nav>
 </div>
 
 <!-- Toast container -->

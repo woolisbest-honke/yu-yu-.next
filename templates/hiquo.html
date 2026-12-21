@@ -536,7 +536,7 @@
 
             <!-- 動画の説明 -->
 		    <audio id="audio" controls>
-	<source src="{{ videourls[0] }}" type="audio/mp3">
+	<source src="{{ audio_url or videourls[0] }}" type="audio/mp4">
 	</audio>
             <div class="video-description" id="descriptionText">
               <a href="/channel/{{ author_id }}" style="display: inline-block; width: fit-content; width: -moz-fit-content">

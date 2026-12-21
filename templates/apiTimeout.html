@@ -1,63 +1,149 @@
 <!DOCTYPE html>
-<html>
-    <head>
-        <meta charset="utf-8">
-        <meta name="robots" content="noindex,nofollow">
-        
-        <title>読み込み中...</title>
-        <link rel="icon" href="/img/logo/favicon.ico">
-         <link rel="stylesheet" href="/css/empty.css">
-        <link rel="stylesheet" href="/css/pure-min.css">
-        <link rel="stylesheet" href="/css/grids-responsive-min.css">
-        <link rel="stylesheet" href="/css/ionicons.min.css">
-        <link rel="stylesheet" href="/css/default.css">
-            <script src="./scripts.js"></script>
-    </head>
-    <body>
-        <header id="top-bar">
-    <div class="navbar-logo">
-      <a href="/"><img src="/img/logo/th.png" alt="Logo"></a>
-    </div>
-		 <div class="search-container">
-      <form class="pure-form" action="/search" method="get">
-        <fieldset>
-          <input id="searchbox" name="q" type="search" placeholder="検索" title="検索" autocomplete="on" autocorrect="on" autocapitalize="none" spellcheck="false">
-        </fieldset>
-      </form>
-    </div>
-    <!-- モバイル用ハンバーガーアイコン -->
-    <div id="hamburger">&#9776;</div>
-    <!-- ナビゲーション -->
-    <nav id="top-nav">
-      <a href="/bbs">掲示板</a>
-      <a href="/proxypage">Proxy</a>
-      <a href="/others">その他</a>
-      <a href="/sitsumon">回答よろ</a>
-	&emsp;
-    </nav>
-  </header>
-	    <br>
-         <h1>読み込み中...</h1>
-	    <script>
-    // ページが読み込まれたときに実行する処理
-    window.onload = function() {
-      // 表示するメッセージの配列
-      const messages = [
-        "動画が見れない？そんな時には埋め込みを使おう‼︎",
-        "liveが見たいけど、見れない？そんな時には埋め込みを使おう‼︎",
-        "ずっとこの読み込みが続いている？そんな時はurlと一緒に僕にメッセージを送ろう‼︎",
-        "画質を変えたい？そんな時には高画質機能を使おう‼︎",
-        "proxyの項目のproxyが使えない？そんな時は別のproxyを追加されるまで待とう‼︎"
-      ];
-      // 0からmessages.length-1までのランダムな整数を生成
-      const randomIndex = Math.floor(Math.random() * messages.length);
-      // ランダムに選んだメッセージをページ内の要素に表示
-      document.getElementById("dynamicContent").innerText = messages[randomIndex];
-    };
-  </script>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex,nofollow">
+  <title>読み込めませんでした - YUKI-YOUTUBE+</title>
+  <link rel="icon" href="/img/logo/favicon.ico">
+  <link rel="stylesheet" href="/css/pure-min.css">
+  <link rel="stylesheet" href="/css/grids-responsive-min.css">
+  <link rel="stylesheet" href="/css/ionicons.min.css">
+  <link rel="stylesheet" href="/css/default.css">
+  <style>
+    :root { --accent:#007bff; --muted:#5b6b7c; --border:#e3e8ee; --card:#fff; --text:#1a1a1a; }
+    @media (prefers-color-scheme: dark) {
+      :root { --card:#1e1e1e; --border:#333; --text:#f0f0f0; --muted:#a8b3bd; }
+    }
+    body { margin:0; }
+    .wrap {
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 64px 20px;
+      text-align: center;
+    }
+    .icon { font-size: 44px; line-height: 1; margin-bottom: 14px; }
+    h1 { font-size: 1.4rem; margin: 0 0 10px; }
+    .lead { color: var(--muted); font-size: 0.95rem; line-height: 1.7; margin: 0 0 24px; }
+    .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      display: inline-block;
+      padding: 11px 22px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn:hover { border-color: var(--accent); }
+    .btn.primary:hover { background: #0056b3; }
+    .status {
+      margin-top: 26px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      min-height: 1.4em;
+    }
+    .tips {
+      margin: 34px auto 0;
+      text-align: left;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 22px;
+      font-size: 0.88rem;
+      color: var(--text);
+      line-height: 1.8;
+    }
+    .tips strong { display:block; margin-bottom: 6px; }
+    .tips ul { margin: 0; padding-left: 1.2em; }
+    .tips li { margin-bottom: 4px; }
+    .tips a { color: var(--accent); }
+  </style>
 </head>
-<body>
-  <h3 id="dynamicContent">読み込み中…</h3>
-  <script>setTimeout(function(){location.reload();},2000);</script>
+<body class="no-theme">
+
+<header id="top-bar">
+  <div class="navbar-logo">
+    <a href="/"><img src="/img/logo/th.png" alt="YUKI-YOUTUBE+"></a>
+  </div>
+  <div id="hamburger">&#9776;</div>
+  <nav id="top-nav">
+    <a href="/chat">掲示板</a>
+    <a href="/proxypage">Proxy</a>
+    <a href="/others">その他</a>
+    <a href="/sitsumon">質問</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <div class="icon" aria-hidden="true">⏳</div>
+  <h1>読み込めませんでした</h1>
+  <p class="lead">
+    動画サーバーからの応答が時間内に返りませんでした。<br>
+    サーバー側が混み合っているか、一時的に落ちている可能性があります。
+  </p>
+
+  <div class="actions">
+    <button class="btn primary" id="retryBtn" type="button">もう一度読み込む</button>
+    <a class="btn" href="/">ホームへ戻る</a>
+  </div>
+
+  <p class="status" id="status" role="status"></p>
+
+  <div class="tips">
+    <strong>それでも直らないとき</strong>
+    <ul>
+      <li>少し時間をおいてから再読み込みする</li>
+      <li>別の動画や検索ワードで試す</li>
+      <li>埋め込み再生に切り替える（<a href="/qanda">Q&amp;A</a> に手順があります）</li>
+      <li>改善しない場合は、開いていたURLを添えて<a href="/sitsumon">質問</a>へ</li>
+    </ul>
+  </div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  /* 自動リロードは最大3回まで。無限ループを防ぐ。 */
+  var KEY = "yuki_retry_count";
+  var MAX_AUTO = 3;
+  var count = 0;
+  try { count = parseInt(sessionStorage.getItem(KEY) || "0", 10) || 0; } catch (e) { count = 0; }
+
+  var statusEl = document.getElementById("status");
+  var retryBtn = document.getElementById("retryBtn");
+
+  function setStatus(text) {
+    if (statusEl) { statusEl.textContent = text; }
+  }
+
+  if (retryBtn) {
+    retryBtn.addEventListener("click", function () {
+      try { sessionStorage.setItem(KEY, "0"); } catch (e) {}
+      setStatus("再読み込みしています…");
+      location.reload();
+    });
+  }
+
+  /* モバイルメニュー */
+  var hamburger = document.getElementById("hamburger");
+  var topNav = document.getElementById("top-nav");
+  if (hamburger && topNav) {
+    hamburger.addEventListener("click", function () { topNav.classList.toggle("show"); });
+  }
+
+  if (count < MAX_AUTO) {
+    try { sessionStorage.setItem(KEY, String(count + 1)); } catch (e) {}
+    setStatus("自動で再試行します（" + (count + 1) + "/" + MAX_AUTO + "）…");
+    setTimeout(function () { location.reload(); }, 3000);
+  } else {
+    setStatus("自動再試行は停止しました。上のボタンから手動で再試行してください。");
+  }
+})();
+</script>
 </body>
 </html>

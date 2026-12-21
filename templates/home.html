@@ -1,276 +1,307 @@
 <!DOCTYPE html>
 <html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex,nofollow">
+  <title>YUKI-YOUTUBE+</title>
+  <link rel="icon" href="/img/logo/favicon.ico">
+  <link rel="stylesheet" href="/css/pure-min.css">
+  <link rel="stylesheet" href="/css/grids-responsive-min.css">
+  <link rel="stylesheet" href="/css/ionicons.min.css">
+  <link rel="stylesheet" href="/css/default.css">
+  <link rel="stylesheet" href="https://code.jquery.com/ui/1.12.1/themes/base/jquery-ui.css">
+  <style>
+    :root {
+      --accent: #007bff;
+      --accent-dark: #0056b3;
+      --card: #ffffff;
+      --border: #e3e8ee;
+      --text: #1a1a1a;
+      --muted: #5b6b7c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --card: #1e1e1e; --border: #333; --text: #f0f0f0; --muted: #a8b3bd; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
 
-    <head>
-        <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <style>
-       .counter-card {
+    .hero {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 48px 20px 8px;
+      text-align: center;
+    }
+    .hero h1 {
+      font-size: clamp(1.8rem, 5vw, 2.6rem);
+      margin: 0 0 6px;
+      letter-spacing: -0.02em;
+    }
+    .hero h1 sup { font-size: 0.5em; color: var(--accent); }
+    .hero p.tag { color: var(--muted); margin: 0 0 26px; font-size: 0.95rem; }
+
+    .search-form {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 6px 6px 18px;
+      box-shadow: 0 6px 24px rgba(14, 30, 37, 0.08);
+      transition: box-shadow 0.2s, border-color 0.2s;
+    }
+    .search-form:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 8px 28px rgba(0, 123, 255, 0.18);
+    }
+    .search-form input[type="search"] {
+      flex: 1;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      font-size: 1.05rem;
+      padding: 12px 0;
+      color: var(--text);
+      min-width: 0;
+    }
+    .search-form button {
+      border: 0;
+      background: var(--accent);
+      color: #fff;
+      border-radius: 999px;
+      padding: 12px 22px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .search-form button:hover { background: var(--accent-dark); }
+
+    .hint { margin-top: 12px; font-size: 0.8rem; color: var(--muted); }
+    kbd {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-bottom-width: 2px;
+      border-radius: 5px;
+      padding: 1px 6px;
+      font-size: 0.8em;
+      font-family: inherit;
+    }
+
+    .links { max-width: 900px; margin: 34px auto 0; padding: 0 20px 40px; }
+    .links h2 {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 0 0 14px;
+      font-weight: 600;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 12px;
+    }
+    .card {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      text-decoration: none;
+      color: var(--text);
+      transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+    }
+    .card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 10px 24px rgba(14, 30, 37, 0.1);
+      border-color: var(--accent);
+    }
+    .card strong { font-size: 0.98rem; }
+    .card span { font-size: 0.78rem; color: var(--muted); }
+
+    .notice {
       position: fixed;
-      top: 80px;
-      right: 20px;
-      background-color: rgba(255, 255, 255, 0.8);
-      color: black;
-      padding: 15px;
-      border-radius: 10px;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
-      z-index: 30;
-      width: 200px;
-      /* ドラッグさせないためにカーソルを変更 */
-      cursor: default;
+      right: 18px;
+      bottom: 18px;
+      max-width: 300px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 14px 34px 14px 16px;
+      box-shadow: 0 10px 30px rgba(14, 30, 37, 0.14);
+      font-size: 0.86rem;
+      color: var(--text);
+      z-index: 60;
+      line-height: 1.5;
+    }
+    .notice[hidden] { display: none; }
+    .notice .close {
+      position: absolute;
+      top: 8px;
+      right: 10px;
+      border: 0;
+      background: transparent;
+      font-size: 1rem;
+      color: var(--muted);
+      cursor: pointer;
+      line-height: 1;
+      padding: 4px;
+    }
+    .notice a { color: var(--accent); }
 
-      /* CSSで「浮遊」するアニメーション */
-      animation: float 3s ease-in-out infinite;
+    .site-foot {
+      text-align: center;
+      padding: 0 20px 90px;
+      font-size: 0.75rem;
+      color: var(--muted);
     }
 
-    /* 「浮遊」アニメーション用のキーフレーム */
-    @keyframes float {
-      0%   { transform: translateY(0); }
-      50%  { transform: translateY(-10px); }
-      100% { transform: translateY(0); }
+    @media (max-width: 600px) {
+      .hero { padding-top: 28px; }
+      .search-form button { padding: 12px 16px; }
+      .notice { left: 12px; right: 12px; max-width: none; }
     }
-    @keyframes fadeInDown {
-      0% { opacity: 0; transform: translateY(-20px); }
-      100% { opacity: 1; transform: translateY(0); }
-    }
-	            
-
- 
-    
-    /* ダミーコンテンツ用 */
-    .content {
-      margin-top: 80px;
-      padding: 20px;
-      line-height: 1.6;
-    }
-/* 最新情報欄の基本スタイル（雰囲気づけたデザイン例） */
-.latest-info {
-  position: fixed;
-  bottom: 20px;
-  right: 20px;
-  width: 220px;
-  background: linear-gradient(135deg, #fdfbfb, #ebedee);
-  border-left: 4px solid #007bff;
-  border-radius: 10px;
-  padding: 15px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  z-index: 40;
-  font-family: 'Helvetica Neue', Arial, sans-serif;
-  animation: fadeIn 1s ease-out;
-}
-
-/* 見出しにアクセント */
-.latest-info h3 {
-  margin: 0 0 10px;
-  padding-bottom: 5px;
-  font-size: 18px;
-  color: #007bff;
-  border-bottom: 1px solid #007bff;
-}
-
-/* 本文のスタイル */
-.latest-info p {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.4;
-  color: #333;
-}
-
-/* フェードインのキーフレーム */
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-/* タブレットサイズ以下（幅768px以下）の設定 */
-@media (max-width: 768px) {
-  .latest-info {
-    width: 35%;
-    right: 5%;
-    bottom: 15px;
-    padding: 12px;
-  }
-  .latest-info h3 {
-    font-size: 16px;
-  }
-  .latest-info p {
-    font-size: 13px;
-  }
-}
-
-/* スマートフォンサイズ以下（幅480px以下）の設定 */
-@media (max-width: 480px) {
-  .latest-info {
-    width: 80%;
-    right: 5%;
-    bottom: 10px;
-    padding: 10px;
-  }
-  .latest-info h3 {
-    font-size: 14px;
-  }
-  .latest-info p {
-    font-size: 12px;
-  }
-}
-
   </style>
-  
-  <!-- jQuery（DOM操作用） -->
-  <script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
-  <script>
-    $(document).ready(function() {
-      // モバイル時：ハンバーガーメニューのトグル
-      $("#hamburger").click(function() {
-        $("#top-nav").toggleClass("show");
-      });
-      
-      // スクロールによるトップバーの縮小効果
-      $(window).on("scroll", function() {
-        if($(window).scrollTop() > 50) {
-          $("#top-bar").addClass("scrolled");
-        } else {
-          $("#top-bar").removeClass("scrolled");
-        }
-      });
-    });
-  </script>
-    </style>
-        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
-        <meta name="robots" content="noindex,nofollow">
-
-
-        <title>勉強に集中したい!!勉強への集中力をアップする方法とは？</title>
-	    <link rel="icon" href="/img/logo/favicon.ico">
-             <link rel="stylesheet" href="/css/empty.css">
-        <link rel="stylesheet" href="/css/pure-min.css">
-        <link rel="stylesheet" href="/css/grids-responsive-min.css">
-        <link rel="stylesheet" href="/css/ionicons.min.css">
-        <link rel="stylesheet" href="/css/default.css">
-        <link rel="stylesheet" href="https://code.jquery.com/ui/1.12.1/themes/base/jquery-ui.css"/>
-        
-        <script src="https://code.jquery.com/jquery-3.5.1.js"></script>
-        <script src="https://code.jquery.com/ui/1.12.1/jquery-ui.js"></script>
-        <script src="./scripts.js"></script>
 </head>
-</head>
+<body class="no-theme">
 
-    <body>
-    <header id="top-bar">
-    <div class="navbar-logo">
-      <a href="/"><img src="/img/logo/th.png" alt="Logo"></a>
+<header id="top-bar">
+  <div class="navbar-logo">
+    <a href="/"><img src="/img/logo/th.png" alt="YUKI-YOUTUBE+"></a>
+  </div>
+  <div id="hamburger">&#9776;</div>
+  <nav id="top-nav">
+    <a href="/chat">掲示板</a>
+    <a href="/proxypage">Proxy</a>
+    <a href="/others">その他</a>
+    <a href="/sitsumon">質問</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <h1>YUKI-YOUTUBE<sup>+</sup></h1>
+    <p class="tag">YouTubeを軽く、広告なしで。</p>
+    <form class="search-form" action="/search" method="get" role="search">
+      <input id="searchbox" name="q" type="search" placeholder="動画を検索"
+             autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="検索">
+      <button type="submit">検索</button>
+    </form>
+    <p class="hint"><kbd>/</kbd> キーで検索欄にフォーカス</p>
+  </section>
+
+  <section class="links">
+    <h2>すぐに開く</h2>
+    <div class="grid">
+      <a class="card" href="/chat"><strong>掲示板</strong><span>みんなの掲示板</span></a>
+      <a class="card" href="/proxypage"><strong>Proxy</strong><span>サイトを開く</span></a>
+      <a class="card" href="/others"><strong>その他</strong><span>いろいろ</span></a>
+      <a class="card" href="/sitsumon"><strong>質問</strong><span>回答よろ</span></a>
+      <a class="card" href="/qanda"><strong>Q&amp;A</strong><span>使い方とFAQ</span></a>
+      <a class="card" href="/tools"><strong>ツール</strong><span>便利ツール</span></a>
+      <a class="card" href="/game"><strong>ゲーム</strong><span>ミニゲーム</span></a>
+      <a class="card" href="/2048"><strong>2048</strong><span>パズル</span></a>
+      <a class="card" href="/update"><strong>更新情報</strong><span>変更履歴</span></a>
+      <a class="card" href="/history"><strong>履歴</strong><span>視聴履歴</span></a>
+      <a class="card" href="/settings"><strong>設定</strong><span>表示と再生</span></a>
+      <a class="card" href="/help"><strong>ヘルプ</strong><span>困ったとき</span></a>
     </div>
-    <div id="hamburger">&#9776;</div>
-    <nav id="top-nav">
-      <a href="/chat">掲示板</a>
-      <a href="/proxypage">Proxy</a>
-      <a href="/others">その他</a>
-      <a href="/sitsumon">回答よろ</a>&emsp;
-    </nav>
-  </header>
-	    <!-- 最新情報欄（右下固定） -->
-<!-- 最新情報欄（右下固定） -->
-<div class="latest-info" id="latestInfo">
-  <h3>welcome!!</h3>
-  <div id="infoContent">yukiyoutube<sup>+</sup>にようこそ!!</div>
-</div>
+  </section>
+</main>
+
+<aside class="notice" id="notice" hidden>
+  <button class="close" id="noticeClose" aria-label="閉じる">✕</button>
+  <strong>高画質再生が使えます</strong><br>
+  動画ページの設定から再生モードを切り替えられます。詳しくは<a href="/qanda">Q&amp;A</a>へ。
+</aside>
+
+<footer class="site-foot">
+  <div>アクセス数:
+    <script type="text/javascript" src="//counter1.fc2.com/counter.php?id=40185260&main=1"></script>
+    <noscript><img src="//counter1.fc2.com/counter_img.php?id=40185260&main=1" alt=""></noscript>
+  </div>
+</footer>
+
+<script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
+<script src="https://code.jquery.com/ui/1.12.1/jquery-ui.js"></script>
 <script>
-  document.addEventListener("DOMContentLoaded", function () {
-    const infoContent = document.getElementById("infoContent");
-    let toggle = true;
-    
-    // 5秒ごとに「内容1」と「内容2」を交互に表示
-    setInterval(() => {
-      infoContent.textContent = toggle ? "高画質機能追加！使い方は、Q&Aに載っています" : "僕にメッセージを送る前にQ&Aを見ると問題が解決するかも";
-      toggle = !toggle;
-    }, 5000);
-  });
-</script>
+(function () {
+  "use strict";
 
-	<div class="no-theme">
-		<div id="search-widget" class="pure-g h-box">
-			        <div id="logo" class="pure-u-1">
-                <h1 href="javascript:location.replace('/')" class="pure-menu-heading">YUKI-YOUTUBE<sup>+</sup></h1>
-            </div>
-		</div>
-            <div class="pure-u-1-4"></div>
-            
-            <div class="pure-u-1 pure-u-md-12-24 searchbar">
-                <form class="pure-form" action="/search" method="get">
-                    <fieldset>
-                        <input id="searchbox" name="q" type="search" placeholder="検索" value="" title="検索" autocomplete="on" autocorrect="on" autocapitalize="none" spellcheck="false" autofocus="">
-                    </fieldset>
-                </form>
-            </div>
-            
-            <div class="pure-u-1-4"></div>
-        </div>
-        <div class="pure-g h-box">
-            <div class="pure-u-1 pure-u-lg-1-5"></div>
-        </div>
-        <script>
-            $('#searchbox').autocomplete({
-                source: function (request, response) {
-                    {
-                        var url = "/suggest?keyword=" + request.term
-                        var xhr = new XMLHttpRequest();
-                        xhr.open("GET", url);
-                        xhr.onload = function() {
-                            response(JSON.parse(xhr.responseText));
-                        }
-                        xhr.send();
-                    }
-                },delay:300
-            });
-        </script>
-           <div class="counter-card" id="counterCard">アクセス数:<!-- FC2カウンター ここから -->
- <script language="javascript" type="text/javascript" src="//counter1.fc2.com/counter.php?id=40185260&main=1"></script><noscript><img src="//counter1.fc2.com/counter_img.php?id=40185260&main=1"/></noscript>
- <!-- FC2カウンター ここまで -->  <!-- FC2カウンター ここから --><br>
- 現在の閲覧者数:<script language="javascript" type="text/javascript" src="//counter1.fc2.com/views.php?id=40185260&main=1"></script><noscript><img src="//counter1.fc2.com/counter_now.php?id=40185260&main=1"/></noscript></div>
+  var searchbox = document.getElementById("searchbox");
 
-<script>
-window.onload = () => {
-const adspace = document.querySelector('#adspace');
-if( adspace.clientHeight === 0 ){
-alert('アクセスカウンター、または同時接続数が表示されていません。ad blockerをインストールしている場合表示されない場合があります。');
-	</script>
-	     <script>
-    function openAboutBlank() {
-        const currentUrl = window.location.href; // ホストしているサイトのURLを取得
-        const aboutBlankWindow = window.open('about:blank', '_blank'); // about:blankを開く
-
-        // about:blankに埋め込む内容を組み立てる
-        const content = '
-            <html>
-                <head>
-                    <title>yahoo! JAPAN</title>
-                    <style>
-                        body { margin: 0; }
-                        iframe { width: 100vw; height: 100vh; border: none; }
-                    </style>
-                </head>
-                <body>
-                    <iframe src="${currentUrl}" allowfullscreen></iframe>
-                </body>
-            </html>
-        ';
-        
-        // about:blankウィンドウに内容を埋め込む
-        aboutBlankWindow.document.write(content);
-        aboutBlankWindow.document.close(); // Documentを閉じて描画を完了する
-    }
-    </script>
-	     <script>
-    $(document).ready(function() {
-      // 以前はここで $(".counter-card").draggable(); を呼び出していましたが、
-      // 今回はドラッグできないようにするため、呼び出しを削除しています。
-      
-      // ※もし以前にドラッグが有効化済みの場合は、以下のようにして無効にすることも可能です：
-      // $(".counter-card").draggable("disable");
+  /* モバイルメニュー */
+  var hamburger = document.getElementById("hamburger");
+  var topNav = document.getElementById("top-nav");
+  if (hamburger && topNav) {
+    hamburger.addEventListener("click", function () {
+      topNav.classList.toggle("show");
     });
-  </script>
+  }
 
+  /* スクロールでヘッダーを縮める */
+  var topBar = document.getElementById("top-bar");
+  if (topBar) {
+    window.addEventListener("scroll", function () {
+      topBar.classList.toggle("scrolled", window.scrollY > 50);
+    }, { passive: true });
+  }
 
-	    <br>試験運転中…高画質モード配信中です…<br>普通に動画を見て左にある高画質再生!!を押すと高画質で動画が見れます.
-	    <br>chat機能治しました‼︎みんな来てねー
+  /* デスクトップだけ自動フォーカス（モバイルでキーボードが出るのを避ける） */
+  var finePointer = window.matchMedia("(pointer: fine)").matches;
+  if (finePointer && searchbox) {
+    searchbox.focus();
+  }
+
+  /* "/" で検索欄へ */
+  document.addEventListener("keydown", function (e) {
+    var tag = (e.target && e.target.tagName) || "";
+    var typing = tag === "INPUT" || tag === "TEXTAREA" || (e.target && e.target.isContentEditable);
+    if (e.key === "/" && !typing && searchbox) {
+      e.preventDefault();
+      searchbox.focus();
+      searchbox.select();
+    }
+  });
+
+  /* 補完（jQuery UI が読めているときだけ） */
+  if (window.jQuery && window.jQuery.fn && window.jQuery.fn.autocomplete && searchbox) {
+    window.jQuery(searchbox).autocomplete({
+      source: function (request, response) {
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", "/suggest?keyword=" + encodeURIComponent(request.term));
+        xhr.onload = function () {
+          try { response(JSON.parse(xhr.responseText)); } catch (err) { response([]); }
+        };
+        xhr.onerror = function () { response([]); };
+        xhr.send();
+      },
+      delay: 300,
+      minLength: 2
+    });
+  }
+
+  /* お知らせ（閉じたら次回から出さない） */
+  var notice = document.getElementById("notice");
+  var noticeClose = document.getElementById("noticeClose");
+  var NOTICE_KEY = "yuki_notice_v1";
+  var dismissed = false;
+  try { dismissed = localStorage.getItem(NOTICE_KEY) === "1"; } catch (err) { dismissed = false; }
+
+  if (notice && !dismissed) {
+    notice.hidden = false;
+  }
+  if (noticeClose) {
+    noticeClose.addEventListener("click", function () {
+      if (notice) { notice.hidden = true; }
+      try { localStorage.setItem(NOTICE_KEY, "1"); } catch (err) { /* 保存できなくても致命的ではない */ }
+    });
+  }
+})();
+</script>
+</body>
 </html>

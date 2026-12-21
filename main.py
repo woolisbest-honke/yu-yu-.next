@@ -96,8 +96,12 @@ def requestAPI(path, api_urls):
             break
             
         try:
-            print(api + 'api/v1' + path)
-            res = requests.get(api + 'api/v1' + path, headers=getRandomUserAgent(), timeout=max_api_wait_time)
+            # インスタンスURLの末尾スラッシュ有無で壊れないように正規化する
+            # （'https://host' + 'api/v1' だと 'https://hostapi/v1' になってしまう）
+            api_base = api.rstrip('/') + '/'
+            api_url = api_base + 'api/v1' + path
+            print(api_url)
+            res = requests.get(api_url, headers=getRandomUserAgent(), timeout=max_api_wait_time)
             if res.status_code == requests.codes.ok and isJSON(res.text):
                 
                 if invidious_api.check_video and path.startswith('/video/'):
@@ -137,186 +141,656 @@ def getInfo(request):
 
 failed = "Load Failed"
 
-def getVideoData(videoid):
-    t = json.loads(requestAPI(f"/videos/{urllib.parse.quote(videoid)}", invidious_api.video))
+# ============================================================
+# 再生系の外部API層（Invidious / Piped）
+# 検索だけは InnerTube を使う。ここでは絶対に InnerTube を叩かない。
+# ============================================================
 
-    # 推奨動画の情報（キー名の違いに対応）
+# Piped の公開インスタンス。上から順に試す。
+PIPED_INSTANCES = [
+    "https://pipedapi.ducks.party",
+    "https://api.piped.private.coffee",
+]
+
+# Invidious の公開インスタンス。上から順に試す。
+INVIDIOUS_INSTANCES = [
+    "https://yt.chocolatemoo53.com",
+    "https://invidious.tiekoetter.com",
+    "https://invidious.nerdvpn.de",
+    "https://inv.nadeko.net",
+]
+
+# 外部APIの応答を少しの間キャッシュして、同じ動画を何度も取りに行かないようにする。
+# key: (source, path) -> (expire_at, payload)
+_external_cache = {}
+_EXTERNAL_CACHE_TTL = 300
+
+
+def _cache_get(key):
+    entry = _external_cache.get(key)
+    if not entry:
+        return None
+    expire_at, payload = entry
+    if time.time() > expire_at:
+        _external_cache.pop(key, None)
+        return None
+    return payload
+
+
+def _cache_set(key, payload, ttl=_EXTERNAL_CACHE_TTL):
+    _external_cache[key] = (time.time() + ttl, payload)
+    return payload
+
+
+def _get_json(url, timeout=(4.0, 10.0)):
+    """外部APIからJSONを取得する。失敗したら None。"""
+    try:
+        res = requests.get(url, headers=getRandomUserAgent(), timeout=timeout)
+        if res.status_code != 200:
+            return None
+        return res.json()
+    except Exception:
+        return None
+
+
+def _piped(path):
+    """Piped API を順に試す。"""
+    cached = _cache_get(("piped", path))
+    if cached is not None:
+        return cached
+    for base in PIPED_INSTANCES:
+        data = _get_json(base.rstrip("/") + path)
+        if data:
+            return _cache_set(("piped", path), data)
+    return None
+
+
+def _invidious(path):
+    """Invidious API を順に試す。"""
+    cached = _cache_get(("invidious", path))
+    if cached is not None:
+        return cached
+    for base in INVIDIOUS_INSTANCES:
+        data = _get_json(base.rstrip("/") + "/api/v1" + path, timeout=(5.0, 20.0))
+        if data:
+            return _cache_set(("invidious", path), data)
+    return None
+
+
+def _format_duration(seconds):
+    """秒数を H:MM:SS / M:SS 形式にする（0:03:33 のような先頭ゼロを出さない）。"""
+    try:
+        seconds = int(seconds)
+    except (TypeError, ValueError):
+        return ""
+    if seconds <= 0:
+        return ""
+    hours, rem = divmod(seconds, 3600)
+    minutes, secs = divmod(rem, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{secs:02d}"
+    return f"{minutes}:{secs:02d}"
+
+
+def _piped_stream_id(url):
+    """Piped の '/watch?v=XXXX' から videoId を取り出す。"""
+    if not url:
+        return ""
+    if "v=" in url:
+        return url.split("v=")[-1].split("&")[0]
+    return url.rstrip("/").split("/")[-1]
+
+
+def _piped_related_to_card(stream):
+    """Piped の relatedStreams 1件をテンプレートの形に変換する。"""
+    return {
+        "video_id": _piped_stream_id(stream.get("url", "")),
+        "title": stream.get("title") or failed,
+        "author_id": (stream.get("uploaderUrl") or "").rstrip("/").split("/")[-1] or failed,
+        "author": stream.get("uploaderName") or failed,
+        "length_text": _format_duration(stream.get("duration")) or "",
+        "view_count_text": _format_count(stream.get("views")),
+        "published": stream.get("uploadedDate") or "",
+    }
+
+
+def _format_count(value):
+    """数値をカンマ区切りにする。'28K views' のような文字列も数値に寄せる。"""
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return ""
+        # すでに日本語表記ならそのまま使う
+        if any(ch in text for ch in ("回", "万", "億", "人")):
+            return text
+        # '28K views' / '1.2M views' のような英語表記を数値に直す
+        num = text.split()[0].replace(",", "")
+        multiplier = 1
+        if num.endswith(("K", "k")):
+            multiplier, num = 1000, num[:-1]
+        elif num.endswith(("M", "m")):
+            multiplier, num = 1000000, num[:-1]
+        elif num.endswith(("B", "b")):
+            multiplier, num = 1000000000, num[:-1]
+        try:
+            return f"{int(float(num) * multiplier):,}"
+        except ValueError:
+            return text
+    try:
+        return f"{int(value):,}"
+    except (TypeError, ValueError):
+        return ""
+
+
+def _pick_streams_from_invidious(data):
+    """Invidious の動画データから再生用URLを組み立てる。
+
+    最近のインスタンスは formatStreams が空で adaptiveFormats だけを返すので、
+    映像（muxed があれば優先）と音声を adaptiveFormats からも拾う。
+    """
+    format_streams = data.get("formatStreams") or []
+    adaptive = data.get("adaptiveFormats") or []
+
+    # 映像: muxed があればそれを優先し、無ければ解像度の高い映像ストリーム
+    video_urls = [s.get("url") for s in format_streams if s.get("url")]
+    highstream_url = None
+    audio_url = None
+
+    if not video_urls:
+        video_only = [
+            s for s in adaptive
+            if s.get("url") and s.get("resolution") and not (s.get("audioQuality") or "")
+        ]
+        # 解像度の数値部分で並べる
+        def _res_key(s):
+            res = str(s.get("resolution") or "")
+            digits = "".join(ch for ch in res if ch.isdigit())
+            return int(digits) if digits else 0
+
+        video_only.sort(key=_res_key, reverse=True)
+        video_urls = [s.get("url") for s in video_only[:2]]
+
+    # 高画質（webm の 1080p → 720p）
+    for stream in adaptive:
+        if stream.get("container") == "webm" and stream.get("resolution") == "1080p":
+            highstream_url = stream.get("url")
+            break
+    if not highstream_url:
+        for stream in adaptive:
+            if stream.get("container") == "webm" and stream.get("resolution") == "720p":
+                highstream_url = stream.get("url")
+                break
+
+    # 音声（m4a の medium を優先）
+    for stream in adaptive:
+        if stream.get("container") == "m4a" and stream.get("audioQuality") == "AUDIO_QUALITY_MEDIUM":
+            audio_url = stream.get("url")
+            break
+    if not audio_url:
+        for stream in adaptive:
+            if stream.get("container") == "m4a" and stream.get("url"):
+                audio_url = stream.get("url")
+                break
+
+    stream_urls = [
+        {"url": s.get("url"), "resolution": s.get("resolution")}
+        for s in adaptive
+        if s.get("container") == "webm" and s.get("resolution") and s.get("url")
+    ]
+
+    return video_urls, highstream_url, audio_url, stream_urls
+
+
+def _video_data_from_invidious(t):
+    """Invidious の /videos/{id} 応答をテンプレートの形に変換する。"""
     if 'recommendedvideo' in t:
         recommended_videos = t["recommendedvideo"]
     elif 'recommendedVideos' in t:
         recommended_videos = t["recommendedVideos"]
     else:
-        recommended_videos = [{
-            "videoId": failed,
-            "title": failed,
-            "authorId": failed,
-            "author": failed,
-            "lengthSeconds": 0,
-            "publishedText" : failed,
-            "viewCountText": "Load Failed"
-        }]
+        recommended_videos = []
 
-    # 【新規追加】adaptiveFormats から高画質動画と音声の URL を抽出する
-    adaptiveFormats = t.get("adaptiveFormats", [])
-    highstream_url = None
-    audio_url = None
+    video_urls, highstream_url, audio_url, stream_urls = _pick_streams_from_invidious(t)
 
-    # 高画質: container == 'webm' かつ resolution == '1080p' のストリーム
-    for stream in adaptiveFormats:
-        if stream.get("container") == "webm" and stream.get("resolution") == "1080p":
-            highstream_url = stream.get("url")
-            break
-    if not highstream_url:
-        for stream in adaptiveFormats:
-            if stream.get("container") == "webm" and stream.get("resolution") == "720p":
-                highstream_url = stream.get("url")
-                break
+    description_html = (t.get("descriptionHtml") or "").replace("\n", "<br>")
+    if not description_html:
+        description_html = (t.get("description") or "").replace("\n", "<br>")
 
+    author_thumbs = t.get("authorThumbnails") or []
+    author_icon = author_thumbs[-1]["url"] if author_thumbs else ""
 
-    # 音声: container == 'm4a' かつ audioQuality == 'AUDIO_QUALITY_MEDIUM' のストリーム
-    for stream in adaptiveFormats:
-        if stream.get("container") == "m4a" and stream.get("audioQuality") == "AUDIO_QUALITY_MEDIUM":
-            audio_url = stream.get("url")
-            break
-
-    adaptive = t.get('adaptiveFormats', [])
-    streamUrls = [
+    return [
         {
-            'url': stream['url'],
-            'resolution': stream['resolution']
-        }
-        for stream in adaptive
-        if stream.get('container') == 'webm' and stream.get('resolution')
+            'video_urls': video_urls,
+            'highstream_url': highstream_url,
+            'audio_url': audio_url,
+            'description_html': description_html,
+            'title': t.get("title") or failed,
+            'length_text': _format_duration(t.get("lengthSeconds")),
+            'author_id': t.get("authorId") or failed,
+            'author': t.get("author") or failed,
+            'author_thumbnails_url': author_icon,
+            'view_count': t.get("viewCount"),
+            'like_count': t.get("likeCount"),
+            'published': t.get("publishedText") or "",
+            'subscribers_count': t.get("subCountText") or "",
+            'streamUrls': stream_urls,
+        },
+        [
+            {
+                "video_id": i.get("videoId") or failed,
+                "title": i.get("title") or failed,
+                "author_id": i.get("authorId") or failed,
+                "author": i.get("author") or failed,
+                "length_text": _format_duration(i.get("lengthSeconds")),
+                "view_count_text": i.get("viewCountText") or "",
+                "published": i.get("publishedText") or "",
+            } for i in recommended_videos
+        ],
     ]
 
 
-    return [
-      {
-        # 既存処理（ここでは formatStreams のURLを逆順にして上位2件を使用）
-        'video_urls': list(reversed([i["url"] for i in t["formatStreams"]]))[:2],
-        # 追加：高画質動画と音声のURL
-        'highstream_url': highstream_url,
-        'audio_url': audio_url,
-        'description_html': t["descriptionHtml"].replace("\n", "<br>"),
-        'title': t["title"],
-        'length_text': str(datetime.timedelta(seconds=t["lengthSeconds"])),
-        'author_id': t["authorId"],
-        'author': t["author"],
-        'author_thumbnails_url': t["authorThumbnails"][-1]["url"],
-        'view_count': t["viewCount"],
-        'like_count': t["likeCount"],
-        'published': t["publishedText"],
-        'subscribers_count': t["subCountText"],
-        'streamUrls': streamUrls
-    },
+def _video_data_from_piped(d):
+    """Piped の /streams/{id} 応答をテンプレートの形に変換する。"""
+    video_streams = d.get("videoStreams") or []
 
-    [
-      {
-        "video_id": i["videoId"],
-        "title": i["title"],
-        "author_id": i["authorId"],
-        "author": i["author"],
-        "length_text": str(datetime.timedelta(seconds=i["lengthSeconds"])),
-        "view_count_text": i["viewCountText"],
-        "published" : i["publishedText"]
-    } for i in recommended_videos]
-    
-]
+    # 映像: muxed（videoOnly=False）を優先し、画質の高い順に2件
+    muxed = [s for s in video_streams if s.get("url") and not s.get("videoOnly")]
+    muxed.sort(key=lambda s: (s.get("height") or 0, s.get("bitrate") or 0), reverse=True)
+    video_urls = [s.get("url") for s in muxed[:2]]
+
+    # 高画質: videoOnly の映像ストリームで最も高いもの
+    video_only = [s for s in video_streams if s.get("url") and s.get("videoOnly")]
+    video_only.sort(key=lambda s: (s.get("height") or 0, s.get("bitrate") or 0), reverse=True)
+    highstream_url = video_only[0].get("url") if video_only else None
+
+    # 音声: audioStreams があれば最良のもの
+    audio_streams = [s for s in (d.get("audioStreams") or []) if s.get("url")]
+    audio_streams.sort(key=lambda s: s.get("bitrate") or 0, reverse=True)
+    audio_url = audio_streams[0].get("url") if audio_streams else None
+
+    description_html = (d.get("description") or "").replace("\n", "<br>")
+    uploader_url = d.get("uploaderUrl") or ""
+
+    return [
+        {
+            'video_urls': video_urls,
+            'highstream_url': highstream_url,
+            'audio_url': audio_url,
+            'description_html': description_html,
+            'title': d.get("title") or failed,
+            'length_text': _format_duration(d.get("duration")),
+            'author_id': uploader_url.rstrip("/").split("/")[-1] or failed,
+            'author': d.get("uploader") or failed,
+            'author_thumbnails_url': d.get("uploaderAvatar") or "",
+            'view_count': d.get("views"),
+            'like_count': d.get("likes"),
+            'published': (d.get("uploadDate") or "")[:10],
+            'subscribers_count': _format_count(d.get("uploaderSubscriberCount")),
+            'streamUrls': [],
+        },
+        [_piped_related_to_card(s) for s in (d.get("relatedStreams") or [])],
+    ]
+
+
+def getVideoData(videoid):
+    """動画情報を外部API（Invidious → Piped）から取得する。"""
+    data = _invidious(f"/videos/{urllib.parse.quote(videoid)}")
+    if data:
+        return _video_data_from_invidious(data)
+    data = _piped(f"/streams/{urllib.parse.quote(videoid)}")
+    if data:
+        return _video_data_from_piped(data)
+    raise APITimeoutError("動画情報を取得できませんでした")
+
+
+INNERTUBE_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
+INNERTUBE_SEARCH_URL = "https://www.youtube.com/youtubei/v1/search?key=" + INNERTUBE_KEY
+INNERTUBE_CONTEXT = {
+    "client": {
+        "clientName": "WEB",
+        "clientVersion": "2.20240101.00.00",
+        "hl": "ja",
+        "gl": "JP",
+    }
+}
+# (query, page) -> continuation token。ページ送りのたびに1回だけ取り直せば済むように覚えておく。
+_search_continuations = {}
+
+
+def _yt_text(node):
+    """InnerTube のテキスト表現（simpleText / runs / content）を素の文字列にする。"""
+    if not node:
+        return ""
+    if isinstance(node, str):
+        return node
+    if "simpleText" in node:
+        return node["simpleText"]
+    if "runs" in node:
+        return "".join(run.get("text", "") for run in node["runs"])
+    if "content" in node:
+        return node["content"]
+    return ""
+
+
+def _yt_thumb(node):
+    """サムネイルURLを取り出す。プロトコル相対URLは https に直す。"""
+    if not node:
+        return ""
+    if isinstance(node, list):
+        thumbs = node
+    else:
+        thumbs = node.get("thumbnails") or []
+    if not thumbs:
+        return ""
+    url = thumbs[-1].get("url", "")
+    if url.startswith("//"):
+        url = "https:" + url
+    return url
+
+
+def _innertube_post(payload):
+    """InnerTube の search エンドポイントを叩く。"""
+    res = requests.post(
+        INNERTUBE_SEARCH_URL,
+        json=payload,
+        headers={
+            "User-Agent": getRandomUserAgent()["User-Agent"],
+            "Content-Type": "application/json",
+        },
+        timeout=(5.0, 5.0),
+    )
+    if res.status_code != 200:
+        raise APITimeoutError("InnerTube が応答しませんでした")
+    return res.json()
+
+
+def _innertube_sections(payload):
+    """検索結果のセクション一覧を取り出す（初回・continuation の両対応）。"""
+    contents = (
+        payload.get("contents", {})
+        .get("twoColumnSearchResultsRenderer", {})
+        .get("primaryContents", {})
+        .get("sectionListRenderer", {})
+        .get("contents", [])
+    )
+    if contents:
+        return contents
+    for command in payload.get("onResponseReceivedCommands", []):
+        action = command.get("appendContinuationItemsAction")
+        if action:
+            return action.get("continuationItems", [])
+    return []
+
+
+def _innertube_continuation_token(sections):
+    for section in sections:
+        token = (
+            section.get("continuationItemRenderer", {})
+            .get("continuationEndpoint", {})
+            .get("continuationCommand", {})
+            .get("token")
+        )
+        if token:
+            return token
+    return None
+
 
 def getSearchData(q, page):
+    """InnerTube を直接叩いて検索結果を返す（Invidious を経由しない）。
 
-    def formatSearchData(data_dict):
-        if data_dict["type"] == "video":
-            return {
-                "type": "video",
-                "title": data_dict["title"] if 'title' in data_dict else failed,
-                "id": data_dict["videoId"] if 'videoId' in data_dict else failed,
-                "authorId": data_dict["authorId"] if 'authorId' in data_dict else failed,
-                "author": data_dict["author"] if 'author' in data_dict else failed,
-                "published": data_dict["publishedText"] if 'publishedText' in data_dict else failed,
-                "length": str(datetime.timedelta(seconds=data_dict["lengthSeconds"])),
-                "view_count_text": data_dict["viewCountText"]
-            }
-            
-        elif data_dict["type"] == "playlist":
-            return {
-                    "type": "playlist",
-                    "title": data_dict["title"] if 'title' in data_dict else failed,
-                    "id": data_dict['playlistId'] if 'playlistId' in data_dict else failed,
-                    "thumbnail": data_dict["playlistThumbnail"] if 'playlistThumbnail' in data_dict else failed,
-                    "count": data_dict["videoCount"] if 'videoCount' in data_dict else failed
-                }
-            
-        elif data_dict["authorThumbnails"][-1]["url"].startswith("https"):
-            return {
-                "type": "channel",
-                "author": data_dict["author"] if 'author' in data_dict else failed,
-                "id": data_dict["authorId"] if 'authorId' in data_dict else failed,
-                "thumbnail": data_dict["authorThumbnails"][-1]["url"] if 'authorThumbnails' in data_dict and len(data_dict["authorThumbnails"]) and 'url' in data_dict["authorThumbnails"][-1] else failed
-            }
-        else:
-            return {
-                "type": "channel",
-                "author": data_dict["author"] if 'author' in data_dict else failed,
-                "id": data_dict["authorId"] if 'authorId' in data_dict else failed,
-                "thumbnail": "https://" + data_dict['authorThumbnails'][-1]['url']
-            }
+    page=1 は query で検索し、page>=2 は continuation トークンを辿る。
+    トークンは (query, page) ごとにキャッシュして、同じページを何度も取り直さない。
+    """
+    page = max(1, int(page or 1))
 
-    # "datas"というのは気持ち悪いかもしれないが、複数のデータが入っていると明示できるという
-    # メリットの方がコードを書く上では大きい
-    datas_dict = json.loads(requestAPI(f"/search?q={urllib.parse.quote(q)}&page={page}&hl=jp", invidious_api.search))
-    return [formatSearchData(data_dict) for data_dict in datas_dict]
+    # 目的のページまで continuation を辿る。途中で得たトークンはキャッシュする。
+    payload = _innertube_post({"context": INNERTUBE_CONTEXT, "query": q})
+    sections = _innertube_sections(payload)
+    current_page = 1
+
+    while current_page < page:
+        token = _search_continuations.get((q, current_page + 1))
+        if not token:
+            token = _innertube_continuation_token(sections)
+        if not token:
+            return []
+        _search_continuations[(q, current_page + 1)] = token
+        payload = _innertube_post({"context": INNERTUBE_CONTEXT, "continuation": token})
+        sections = _innertube_sections(payload)
+        current_page += 1
+
+    next_token = _innertube_continuation_token(sections)
+    if next_token:
+        _search_continuations[(q, page + 1)] = next_token
+
+    results = []
+    for section in sections:
+        for item in section.get("itemSectionRenderer", {}).get("contents", []):
+            parsed = _format_innertube_item(item)
+            if parsed:
+                results.append(parsed)
+    return results
 
 
-def getChannelData(channelid):
-    t = json.loads(requestAPI(f"/channels/{urllib.parse.quote(channelid)}", invidious_api.channel))
+def _live_label(video):
+    """ライブ配信などに投稿日が無いときの表示ラベル。"""
+    for badge in video.get("badges", []):
+        meta = badge.get("metadataBadgeRenderer", {})
+        if meta.get("style") == "BADGE_STYLE_TYPE_LIVE_NOW" or meta.get("label") == "ライブ":
+            return "ライブ"
+    return failed
+
+
+def _format_innertube_item(item):
+    """InnerTube の1件をテンプレートが期待する形に変換する。"""
+    if "videoRenderer" in item:
+        video = item["videoRenderer"]
+        owner = video.get("ownerText") or video.get("shortBylineText") or {}
+        author_id = ""
+        for run in owner.get("runs", []):
+            browse = run.get("navigationEndpoint", {}).get("browseEndpoint", {})
+            if browse.get("browseId"):
+                author_id = browse["browseId"]
+                break
+        # ライブ配信など長さを持たない動画は空のまま返す（0:00 を出さない）
+        length = _yt_text(video.get("lengthText"))
+        return {
+            "type": "video",
+            "title": _yt_text(video.get("title")) or failed,
+            "id": video.get("videoId", failed),
+            "authorId": author_id or failed,
+            "author": _yt_text(owner) or failed,
+            "published": _yt_text(video.get("publishedTimeText")) or _live_label(video),
+            "length": length,
+            "view_count_text": _yt_text(video.get("viewCountText"))
+            or _yt_text(video.get("shortViewCountText"))
+            or failed,
+        }
+
+    if "channelRenderer" in item:
+        channel = item["channelRenderer"]
+        return {
+            "type": "channel",
+            "author": _yt_text(channel.get("title")) or failed,
+            "id": channel.get("channelId", failed),
+            "thumbnail": _yt_thumb(channel.get("thumbnail")) or failed,
+        }
+
+    if "playlistRenderer" in item:
+        playlist = item["playlistRenderer"]
+        return {
+            "type": "playlist",
+            "title": _yt_text(playlist.get("title")) or failed,
+            "id": playlist.get("playlistId", failed),
+            "thumbnail": _yt_thumb(playlist.get("thumbnails")) or failed,
+            "count": _yt_text(playlist.get("videoCountText")) or failed,
+        }
+
+    if "lockupViewModel" in item:
+        lockup = item["lockupViewModel"]
+        if lockup.get("contentType") != "LOCKUP_CONTENT_TYPE_PLAYLIST":
+            return None
+        metadata = lockup.get("metadata", {}).get("lockupMetadataViewModel", {})
+        image = (
+            lockup.get("contentImage", {})
+            .get("collectionThumbnailViewModel", {})
+            .get("primaryThumbnail", {})
+            .get("thumbnailViewModel", {})
+            .get("image", {})
+            .get("sources", [])
+        )
+        count = ""
+        overlays = (
+            lockup.get("contentImage", {})
+            .get("collectionThumbnailViewModel", {})
+            .get("primaryThumbnail", {})
+            .get("thumbnailViewModel", {})
+            .get("overlays", [])
+        )
+        for overlay in overlays:
+            badges = overlay.get("thumbnailOverlayBadgeViewModel", {}).get("thumbnailBadges", [])
+            for badge in badges:
+                text = badge.get("thumbnailBadgeViewModel", {}).get("text")
+                if text:
+                    count = text
+                    break
+            if count:
+                break
+        return {
+            "type": "playlist",
+            "title": metadata.get("title", {}).get("content") or failed,
+            "id": lockup.get("contentId", failed),
+            "thumbnail": image[-1].get("url", failed) if image else failed,
+            "count": count or failed,
+        }
+
+    return None
+
+def _channel_from_invidious(t):
     if 'latestvideo' in t:
         latest_videos = t['latestvideo']
     elif 'latestVideos' in t:
         latest_videos = t['latestVideos']
     else:
-        latest_videos = {
-            "title": failed,
-            "videoId": failed,
-            "authorId": failed,
-            "author": failed,
-            "publishedText": failed,
-            "viewCountText": "0",
-            "lengthSeconds": "0"
-        }
-    
-    
+        latest_videos = []
+
+    author_thumbs = t.get("authorThumbnails") or []
+    banners = t.get("authorBanners") or []
+
     return [
         [
             {
-                # 直近の動画
-                "type":"video",
-                "title": i["title"],
-                "id": i["videoId"],
-                "authorId": t["authorId"],
-                "author": t["author"],
-                "published": i["publishedText"],
-                "view_count_text": i['viewCountText'],
-                "length_str": str(datetime.timedelta(seconds=i["lengthSeconds"]))
+                "type": "video",
+                "title": i.get("title") or failed,
+                "id": i.get("videoId") or failed,
+                "authorId": t.get("authorId") or failed,
+                "author": t.get("author") or failed,
+                "published": i.get("publishedText") or "",
+                "view_count_text": i.get("viewCountText") or "",
+                "length_str": _format_duration(i.get("lengthSeconds")),
             } for i in latest_videos
-        ], {
-            # チャンネル情報
-            "channel_name": t["author"],
-            "channel_icon": t["authorThumbnails"][-1]["url"],
-            "channel_profile": t["descriptionHtml"],
-            "author_banner": urllib.parse.quote(t["authorBanners"][0]["url"], safe="-_.~/:") if 'authorBanners' in t and len(t['authorBanners']) else '',
-            "subscribers_count": t["subCount"],
-            "tags": t["tags"]
-        }
+        ],
+        {
+            "channel_name": t.get("author") or failed,
+            "channel_icon": author_thumbs[-1]["url"] if author_thumbs else "",
+            "channel_profile": t.get("descriptionHtml") or "",
+            "author_banner": urllib.parse.quote(banners[0]["url"], safe="-_.~/:") if banners else "",
+            "subscribers_count": t.get("subCountText") or _format_count(t.get("subCount")),
+            "tags": t.get("tags") or [],
+        },
     ]
 
+
+def _channel_from_piped(d):
+    streams = [s for s in (d.get("relatedStreams") or []) if s.get("type") == "stream" or s.get("url")]
+    return [
+        [
+            {
+                "type": "video",
+                "title": s.get("title") or failed,
+                "id": _piped_stream_id(s.get("url", "")) or failed,
+                "authorId": d.get("id") or failed,
+                "author": d.get("name") or failed,
+                "published": s.get("uploadedDate") or "",
+                "view_count_text": _format_count(s.get("views")),
+                "length_str": _format_duration(s.get("duration")),
+            } for s in streams
+        ],
+        {
+            "channel_name": d.get("name") or failed,
+            "channel_icon": d.get("avatarUrl") or "",
+            "channel_profile": (d.get("description") or "").replace("\n", "<br>"),
+            "author_banner": urllib.parse.quote(d.get("bannerUrl") or "", safe="-_.~/:") if d.get("bannerUrl") else "",
+            "subscribers_count": _format_count(d.get("subscriberCount")),
+            "tags": [],
+        },
+    ]
+
+
+def getChannelData(channelid):
+    """チャンネル情報を外部API（Invidious → Piped）から取得する。"""
+    data = _invidious(f"/channels/{urllib.parse.quote(channelid)}")
+    if data:
+        return _channel_from_invidious(data)
+    data = _piped(f"/channel/{urllib.parse.quote(channelid)}")
+    if data:
+        return _channel_from_piped(data)
+    raise APITimeoutError("チャンネル情報を取得できませんでした")
+
+
 def getPlaylistData(listid, page):
-    t = json.loads(requestAPI(f"/playlists/{urllib.parse.quote(listid)}?page={urllib.parse.quote(page)}", invidious_api.playlist))["videos"]
-    return [{"title": i["title"], "id": i["videoId"], "authorId": i["authorId"], "author": i["author"], "type": "video"} for i in t]
+    """再生リストを外部API（Invidious → Piped）から取得する。"""
+    data = _invidious(f"/playlists/{urllib.parse.quote(listid)}?page={urllib.parse.quote(str(page))}")
+    if data and data.get("videos"):
+        return [
+            {
+                "title": i.get("title") or failed,
+                "id": i.get("videoId") or failed,
+                "authorId": i.get("authorId") or failed,
+                "author": i.get("author") or failed,
+                "type": "video",
+            } for i in data["videos"]
+        ]
+    data = _piped(f"/playlists/{urllib.parse.quote(listid)}")
+    if data:
+        videos = data.get("relatedStreams") or data.get("videos") or []
+        return [
+            {
+                "title": i.get("title") or failed,
+                "id": _piped_stream_id(i.get("url", "")) or failed,
+                "authorId": (i.get("uploaderUrl") or "").rstrip("/").split("/")[-1] or failed,
+                "author": i.get("uploaderName") or failed,
+                "type": "video",
+            } for i in videos
+        ]
+    return []
+
 
 def getCommentsData(videoid):
-    t = json.loads(requestAPI(f"/comments/{urllib.parse.quote(videoid)}?hl=jp", invidious_api.comments))["comments"]
-    return [{"author": i["author"], "authoricon": i["authorThumbnails"][-1]["url"], "authorid": i["authorId"], "body": i["contentHtml"].replace("\n", "<br>")} for i in t]
+    """コメントを外部API（Invidious → Piped）から取得する。"""
+    data = _invidious(f"/comments/{urllib.parse.quote(videoid)}?hl=jp")
+    if data and data.get("comments"):
+        return [
+            {
+                "author": i.get("author") or "",
+                "authoricon": (i.get("authorThumbnails") or [{}])[-1].get("url", ""),
+                "authorid": i.get("authorId") or "",
+                "body": (i.get("contentHtml") or "").replace("\n", "<br>"),
+            } for i in data["comments"]
+        ]
+    data = _piped(f"/comments/{urllib.parse.quote(videoid)}")
+    if data and data.get("comments"):
+        return [
+            {
+                "author": i.get("author") or "",
+                "authoricon": i.get("thumbnail") or "",
+                "authorid": (i.get("commentorUrl") or "").rstrip("/").split("/")[-1] or "",
+                "body": (i.get("commentText") or "").replace("\n", "<br>"),
+            } for i in data["comments"]
+        ]
+    return []
+
 
 '''
 使われていないし戻り値も設定されていないためコメントアウト
@@ -393,7 +867,30 @@ app.mount("/genesis", StaticFiles(directory="./blog", html=True), name="static")
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 from fastapi.templating import Jinja2Templates
-template = Jinja2Templates(directory='templates').TemplateResponse
+_templates = Jinja2Templates(directory='templates')
+
+
+def template(*args, **kwargs):
+    """TemplateResponse の後方互換ラッパー。
+
+    Starlette 1.x では TemplateResponse(request, name, context) の順に変わったが、
+    このファイルの各ルートは旧来の template(name, context) で呼んでいる。
+    両方の書き方を受け付けて新しい順序に正規化する。
+    """
+    if len(args) >= 2 and isinstance(args[0], str):
+        name = args[0]
+        context = args[1] if len(args) > 1 else {}
+    elif len(args) >= 3:
+        name = args[1]
+        context = args[2]
+    else:
+        raise TypeError("template() には name と context が必要です")
+
+    context = dict(context or {})
+    request = context.get("request") or kwargs.pop("request", None)
+    if request is None:
+        raise ValueError(f"template('{name}') に request が渡されていません")
+    return _templates.TemplateResponse(request, name, context, **kwargs)
 
 no_robot_meta_tag = '<meta name="robots" content="noindex,nofollow">'
 
@@ -455,6 +952,7 @@ def video(v: str, response: Response, request: Request, yuki: Union[str, None] =
         "like_count": video_data[0]['like_count'],
         "subscribers_count": video_data[0]['subscribers_count'],
         "recommended_videos": video_data[1],
+        "published_date": video_data[0]['published'],
         "proxy":proxy
     })
 @app.get('/w', response_class=HTMLResponse)
@@ -509,6 +1007,7 @@ def video(v:str, response: Response, request: Request, yuki: Union[str] = Cookie
         "like_count": video_data[0]['like_count'],
         "subscribers_count": video_data[0]['subscribers_count'],
         "recommended_videos": video_data[1],
+        "published_date": video_data[0]['published'],
         "proxy":proxy
     })
 @app.get('/ume', response_class=HTMLResponse)
@@ -556,6 +1055,7 @@ def ume_video(v: str, response: Response, request: Request, yuki: Union[str, Non
         "like_count": video_data[0]['like_count'],
         "subscribers_count": video_data[0]['subscribers_count'],
         "recommended_videos": video_data[1],
+        "published_date": video_data[0]['published'],
         "proxy":proxy
     })
 @app.get('/edu', response_class=HTMLResponse)
@@ -604,6 +1104,7 @@ def ume_video(v: str, response: Response, request: Request, yuki: Union[str, Non
         "like_count": video_data[0]['like_count'],
         "subscribers_count": video_data[0]['subscribers_count'],
         "recommended_videos": video_data[1],
+        "published_date": video_data[0]['published'],
         "proxy": proxy,
         "embed_url": embed_url
     })
@@ -674,7 +1175,8 @@ def search(q: str, response: Response, request: Request, page: Union[int, None] 
         "request": request,
         "results": getSearchData(q, page),
         "word": q,
-        "next": f"/search?q={q}&page={page + 1}",
+        "page": page,
+        "next": f"/search?q={urllib.parse.quote(q)}&page={page + 1}",
         "proxy": proxy,
         "vc": vc_cookie
     })
@@ -781,7 +1283,7 @@ def viewlist(response: Response, request: Request, yuki: Union[str] = Cookie(Non
         return redirect("/")
     response.set_cookie("yuki", "True", max_age=60 * 60 * 24 * 7)
     
-    return template("info.html", {"request": request, "Youtube_API": invidious_api.video[0], "Channel_API": invidious_api.channel[0], "comments": invidious_api.comments[0]})
+    return template("game.html", {"request": request, "Youtube_API": invidious_api.video[0], "Channel_API": invidious_api.channel[0], "comments": invidious_api.comments[0]})
 
 @app.get("/reset", response_class=PlainTextResponse)
 def home():
@@ -865,7 +1367,7 @@ def list_page(response: Response, request: Request):
       
 @app.get("/rammer", response_class=HTMLResponse)
 def list_page(response: Response, request: Request):
-    return template("rammerhead.html", {"request": request})
+    return template("otoiawase.html", {"request": request})
   
 @app.get("/shadow", response_class=HTMLResponse)
 def list_page(response: Response, request: Request):
