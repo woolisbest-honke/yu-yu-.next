@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: sleepy-plus
+    name: yu-yu-.next
     env: python
     region: Oregon
     plan: free
